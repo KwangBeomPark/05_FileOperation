@@ -10,6 +10,17 @@ from datetime import datetime
 
 logger = logging.getLogger(__name__)
 
+DEFAULT_ARCHIVE_FOLDER_NAME = "to be deleted"
+DEFAULT_EXCLUDE_PATTERNS = ("*.tmp", "*.bak", "~$*")
+
+
+def apply_sync_group_defaults(group: dict) -> dict:
+    """저장된 적 없는 옵션만 기본값으로 채운다. 빈 제외 목록([])은 사용자가 비운 값이므로 유지한다."""
+    group.setdefault("exclude_patterns", list(DEFAULT_EXCLUDE_PATTERNS))
+    group.setdefault("archive_folder_name", DEFAULT_ARCHIVE_FOLDER_NAME)
+    return group
+
+
 # 파일명에서 버전 정보를 정밀하게 추출하기 위한 정규식
 # 예: MyApp_v1.0.1.exe -> base: MyApp, ver: 1.0.1
 # 예: App_v20260618.zip -> base: App, ver: 20260618
@@ -17,7 +28,6 @@ logger = logging.getLogger(__name__)
 # [_-]?[vV] 뒤에 점 또는 밑줄 한 종류로 구분된 숫자 버전이 오는 경우
 VERSION_PATTERN = re.compile(r"^(.*?)[_-]?[vV](\d+(?:(?:\.\d+)+|(?:_\d+)+)?)$")
 
-DEFAULT_EXCLUDE_PATTERNS = ("~$*", "*.tmp", "Thumbs.db", ".DS_Store")
 SYNC_TEMP_PREFIX = ".fileops-sync-"
 
 

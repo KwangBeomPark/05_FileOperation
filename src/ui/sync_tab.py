@@ -27,7 +27,12 @@ from PyQt6.QtWidgets import (
 )
 
 from src.core.run_summary import summarize_scanned_sync_group
-from src.core.sync_manager import SyncManager
+from src.core.sync_manager import (
+    DEFAULT_ARCHIVE_FOLDER_NAME,
+    DEFAULT_EXCLUDE_PATTERNS,
+    SyncManager,
+    apply_sync_group_defaults,
+)
 from src.core.task_contracts import (
     SyncGroupConfig,
     SyncRunConfig,
@@ -123,8 +128,8 @@ class SyncWorker(QThread):
         return SyncManager(
             folders=folders,
             move_to_deleted=bool(group.get("move_to_deleted", default_move_to_deleted)),
-            archive_folder_name=str(group.get("archive_folder_name", "to be deleted") or "to be deleted"),
-            exclude_patterns=list(group.get("exclude_patterns", [])),
+            archive_folder_name=str(group.get("archive_folder_name") or DEFAULT_ARCHIVE_FOLDER_NAME),
+            exclude_patterns=list(group.get("exclude_patterns", DEFAULT_EXCLUDE_PATTERNS)),
             include_subfolders=bool(group.get("include_subfolders", False)),
             sync_mode=str(group.get("sync_mode", "two_way") or "two_way"),
             date_latest_only=bool(group.get("date_latest_only", False)),
@@ -346,6 +351,7 @@ class SyncTab(QWidget):
             "Stare ustawienie kosza jest blokowane w zwykłej synchronizacji. Aby je zmienić, wybierz folder."
         ))
         self.exclude_label.setText(self._t("Exclude:", "제외 패턴:", "Wyklucz:"))
+        self.exclude_input.setPlaceholderText(self._t("No exclude patterns", "제외 패턴 없음", "Brak wzorców wykluczeń"))
         self.archive_label.setText(self._t("Archive Dir:", "백업 폴더명:", "Folder archiwum:"))
         for index, group in enumerate(self.sync_groups):
             self.group_combo.setItemText(index, self._display_group_name(group.get("name", "")))
@@ -447,12 +453,12 @@ class SyncTab(QWidget):
 
         self.exclude_label = QLabel(self._t("Exclude:", "제외 패턴:", "Wyklucz:"))
         self.exclude_input = QLineEdit()
-        self.exclude_input.setPlaceholderText("*.tmp, *.bak, ~$*")
+        self.exclude_input.setPlaceholderText(self._t("No exclude patterns", "제외 패턴 없음", "Brak wzorców wykluczeń"))
         self.exclude_input.editingFinished.connect(self.on_group_options_changed)
 
         self.archive_label = QLabel(self._t("Archive Dir:", "백업 폴더명:", "Folder archiwum:"))
         self.archive_input = QLineEdit()
-        self.archive_input.setPlaceholderText("to be deleted")
+        self.archive_input.setPlaceholderText(DEFAULT_ARCHIVE_FOLDER_NAME)
         self.archive_input.setFixedWidth(120)
         self.archive_input.editingFinished.connect(self.on_group_options_changed)
 
@@ -838,6 +844,9 @@ class SyncTab(QWidget):
         if not groups: # 만약 비어있다면 최소 1개 보장
             groups = [{"name": "Default Sync Group", "folders": [], "date_archive_mode": "folder"}]
 
+        for group in groups:
+            apply_sync_group_defaults(group)
+
         self.sync_groups = ensure_sync_ids(groups)
         if persist and self.sync_groups != saved_groups:
             try:
@@ -900,12 +909,12 @@ class SyncTab(QWidget):
         archive_mode = group.get("date_archive_mode", "folder")
         archive_mode_index = self.date_archive_combo.findData(archive_mode) if archive_mode == "folder" else 0
         self.date_archive_combo.setCurrentIndex(archive_mode_index if archive_mode_index >= 0 else self.date_archive_combo.findData("folder"))
-        patterns = group.get("exclude_patterns", [])
-        if isinstance(patterns, list):
+        patterns = group.get("exclude_patterns", DEFAULT_EXCLUDE_PATTERNS)
+        if isinstance(patterns, (list, tuple)):
             self.exclude_input.setText(", ".join(str(p) for p in patterns if str(p).strip()))
         else:
             self.exclude_input.setText(str(patterns or ""))
-        self.archive_input.setText(str(group.get("archive_folder_name", "to be deleted") or "to be deleted"))
+        self.archive_input.setText(str(group.get("archive_folder_name") or DEFAULT_ARCHIVE_FOLDER_NAME))
 
         self.sync_mode_combo.blockSignals(False)
         self.subfolders_check.blockSignals(False)
@@ -928,7 +937,7 @@ class SyncTab(QWidget):
         group["date_latest_only"] = bool(self.date_latest_check.isChecked())
         raw_exclude = self.exclude_input.text()
         group["exclude_patterns"] = [p.strip() for p in raw_exclude.split(",") if p.strip()]
-        archive_dir = self.archive_input.text().strip() or "to be deleted"
+        archive_dir = self.archive_input.text().strip() or DEFAULT_ARCHIVE_FOLDER_NAME
         group["archive_folder_name"] = archive_dir
         self.save_data()
         self._invalidate_analysis()
@@ -969,7 +978,9 @@ class SyncTab(QWidget):
                 QMessageBox.warning(self, self._msg("common_warning"), self._msg("sync_duplicate_group"))
                 return
                 
-            self.sync_groups.append({"name": text, "folders": [], "date_archive_mode": "folder"})
+            self.sync_groups.append(apply_sync_group_defaults(
+                {"name": text, "folders": [], "date_archive_mode": "folder"}
+            ))
             self.group_combo.addItem(text)
             self.group_combo.setCurrentIndex(len(self.sync_groups) - 1)
             self.save_data()
@@ -1008,7 +1019,9 @@ class SyncTab(QWidget):
             if not self.sync_groups:
                 # 마지막 그룹이 지워지면 기본 그룹 1개 강제 생성
                 default_name = "Default Sync Group"
-                self.sync_groups.append({"name": default_name, "folders": [], "date_archive_mode": "folder"})
+                self.sync_groups.append(apply_sync_group_defaults(
+                    {"name": default_name, "folders": [], "date_archive_mode": "folder"}
+                ))
                 self.group_combo.addItem(self._display_group_name(default_name))
                 
             self.save_data()
@@ -1350,7 +1363,7 @@ class SyncTab(QWidget):
 
         for group in valid_groups:
             name = group.get("name", "")
-            patterns = group.get("exclude_patterns", [])
+            patterns = group.get("exclude_patterns", list(DEFAULT_EXCLUDE_PATTERNS))
             if not isinstance(patterns, list) or any(not isinstance(pattern, str) for pattern in patterns):
                 display_name = self._display_group_name(name)
                 raise TaskValidationError(self._t(
@@ -1368,8 +1381,8 @@ class SyncTab(QWidget):
                     name=group.get("name", f"그룹 {idx + 1}"),
                     folders=list(group.get("folders", [])),
                     move_to_deleted=bool(group.get("move_to_deleted", move_to_deleted)),
-                    archive_folder_name=str(group.get("archive_folder_name", "to be deleted") or "to be deleted"),
-                    exclude_patterns=list(group.get("exclude_patterns", [])),
+                    archive_folder_name=str(group.get("archive_folder_name") or DEFAULT_ARCHIVE_FOLDER_NAME),
+                    exclude_patterns=list(group.get("exclude_patterns", DEFAULT_EXCLUDE_PATTERNS)),
                     include_subfolders=bool(group.get("include_subfolders", False)),
                     sync_mode=str(group.get("sync_mode", "two_way") or "two_way"),
                     date_latest_only=bool(group.get("date_latest_only", False)),
