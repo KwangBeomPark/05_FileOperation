@@ -184,6 +184,27 @@ class HeadlessPlanTests(unittest.TestCase):
 
     @patch("src.utils.config_manager.ConfigManager")
     @patch("src.core.task_runner.TaskRunner")
+    def test_headless_sync_defaults_apply_only_when_never_saved(self, runner_cls, config_cls):
+        folders = ["C:/A", "C:/B"]
+        values = {
+            "sync_groups": [
+                {"name": "missing", "folders": folders},
+                {"name": "cleared", "folders": folders, "exclude_patterns": []},
+            ],
+            "task_enabled_steps": ["sync"],
+        }
+        config_cls.return_value.get.side_effect = lambda key, default=None: values.get(key, default)
+        runner_cls.return_value.run.return_value = Mock(overall_success=True, report_body="")
+
+        self.assertEqual(run_headless(), 0)
+
+        missing, cleared = runner_cls.call_args.args[1].configs[TaskStep.SYNC].sync_groups
+        self.assertEqual(missing.exclude_patterns, ["*.tmp", "*.bak", "~$*"])
+        self.assertEqual(missing.archive_folder_name, "to be deleted")
+        self.assertEqual(cleared.exclude_patterns, [])
+
+    @patch("src.utils.config_manager.ConfigManager")
+    @patch("src.core.task_runner.TaskRunner")
     def test_no_enabled_step_does_not_fall_back_to_every_config(self, runner_cls, config_cls):
         values = {
             "sync_groups": [{"name": "G1", "folders": ["C:/A", "C:/B"]}],

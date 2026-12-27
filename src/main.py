@@ -38,6 +38,10 @@ def parse_startup_arguments(argv):
 
 def run_headless(config_path: str | None = None) -> int:
     """Execute configured integrated tasks headlessly without displaying GUI."""
+    from src.core.sync_manager import (
+        DEFAULT_ARCHIVE_FOLDER_NAME,
+        DEFAULT_EXCLUDE_PATTERNS,
+    )
     from src.core.task_contracts import (
         OcrRunConfig,
         RunPlan,
@@ -63,8 +67,8 @@ def run_headless(config_path: str | None = None) -> int:
                     name=g.get("name", "Group"),
                     folders=g.get("folders", []),
                     move_to_deleted=bool(g.get("move_to_deleted", True)),
-                    archive_folder_name=str(g.get("archive_folder_name", "to be deleted")),
-                    exclude_patterns=list(g.get("exclude_patterns", [])),
+                    archive_folder_name=str(g.get("archive_folder_name") or DEFAULT_ARCHIVE_FOLDER_NAME),
+                    exclude_patterns=list(g.get("exclude_patterns", DEFAULT_EXCLUDE_PATTERNS)),
                     include_subfolders=bool(g.get("include_subfolders", False)),
                     sync_mode=str(g.get("sync_mode", "two_way")),
                     date_latest_only=bool(g.get("date_latest_only", False)),
